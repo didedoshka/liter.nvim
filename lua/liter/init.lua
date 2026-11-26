@@ -90,19 +90,11 @@ function M.choose_value(p)
     end)
 end
 
--- Pins live in fzf-pin's store, one file per cwd (/ encoded as %, like the
--- config's bookmarks): task ids are relative to cwd, so a pin only means
--- something from the directory it was made in.
-local function ns()
-    return "liter/" .. vim.fs.normalize(vim.fn.getcwd()):gsub("/", "%%")
-end
+local pins = require("liter.pins")
 
--- what a pin stores: a task by id, a param by file and name
-local function pin_key(entry)
-    if entry.kind == "task" then
-        return "task " .. entry.task.id
-    end
-    return ("parameter %s %s"):format(entry.param.file, entry.param.name)
+local function pin_target(entry)
+    local definition = entry.task or entry.param
+    return definition.file, entry.kind .. " " .. definition.name
 end
 
 -- The layer as an fzf-pin source: every task, then every param.
@@ -110,17 +102,24 @@ M.source = {
     prompt = "liter> ",
     list = function()
         local d = load_tasks()
-        local char_of = {}
-        for c, key in pairs(require("fzf-pin.store").load(ns())) do
-            char_of[key] = c
+        local owners = {}
+        for _, file in ipairs(d.files) do
+            owners[file] = { pins = pins.load(file), items = {} }
         end
         local live = {}
         for _, t in ipairs(require("liter.runner").running_tasks()) do
             live[t.id] = true
         end
-        local entries = {}
+        local items = {}
+        local function add(entry)
+            local file, key = pin_target(entry)
+            local owner = owners[file]
+            local item = { label = entry.label, data = entry, saved_pins = owner.pins }
+            owner.items[key] = item
+            table.insert(items, item)
+        end
         for _, t in ipairs(d.tasks) do
-            table.insert(entries, {
+            add({
                 kind = "task",
                 task = t,
                 label = ("%-28s %s%s"):format(t.id, short(t.dir),
@@ -128,16 +127,28 @@ M.source = {
             })
         end
         for _, p in ipairs(d.params) do
-            table.insert(entries, {
+            add({
                 kind = "parameter",
                 param = p,
                 label = ("%-28s %s"):format(p.name .. " = " .. current(p),
                     short(vim.fs.dirname(p.file))),
             })
         end
-        local items = {}
-        for _, e in ipairs(entries) do
-            table.insert(items, { label = e.label, char = char_of[pin_key(e)], data = e })
+        -- Only live entries claim keys. Walking inward gives the nearer file
+        -- priority, regardless of the order tasks and parameters are displayed.
+        local bound = {}
+        for _, file in ipairs(d.files) do
+            local owner = owners[file]
+            for char, key in pairs(owner.pins) do
+                local item = owner.items[key]
+                if item then
+                    item.saved_char = char
+                    bound[char] = item
+                end
+            end
+        end
+        for char, item in pairs(bound) do
+            item.char = char
         end
         return items
     end,
@@ -153,26 +164,22 @@ M.source = {
         if not item then
             return "nothing highlighted to pin"
         end
-        local store = require("fzf-pin.store")
-        local pins = store.load(ns())
-        local key = pin_key(item.data)
-        for c, k in pairs(pins) do
-            if k == key then
-                return "already on " .. c .. " (ctrl-x it to move)"
-            end
+        if item.saved_char then
+            return "already on " .. item.saved_char .. " (ctrl-x it to move)"
         end
-        pins[char] = key
-        store.save(ns(), pins)
+        local file, key = pin_target(item.data)
+        if not pins.change(file, char, item.saved_pins[char], key) then
+            return "pins changed in another session, try again"
+        end
         return ("pinned %s to %s"):format(vim.trim(item.label:match("^%S+")), char)
     end,
     unpin = function(item)
-        if not item.char then
-            return
+        if item.saved_char then
+            local file, key = pin_target(item.data)
+            if not pins.change(file, item.saved_char, key, nil) then
+                return "pins changed in another session, try again"
+            end
         end
-        local store = require("fzf-pin.store")
-        local pins = store.load(ns())
-        pins[item.char] = nil
-        store.save(ns(), pins)
     end,
     -- verbs attached below, once they exist
 }

@@ -150,10 +150,10 @@ Keys work inside the picker:
 | `R`              | re-run the last task                                                     |
 | `i`              | fzf-pin's search: type to filter, enter activates, esc keeps the matches |
 
-Pins are saved in fzf-pin's store, one file per cwd
-(`stdpath("state")/fzf-pin/liter/<cwd>.json`): task ids are relative to cwd,
-so a pin belongs to the directory it was made in. A pin whose task or param
-no longer exists is simply not shown, and its key counts as free.
+Each pin belongs to the `.liter.lua` that defines its task or parameter and is saved under
+`stdpath("state")/liter/pins/`. You can pin or unpin an entry from any descendant. Other sessions
+see the change when they next open the picker. If two files bind the same key, the nearest
+file with a matching live entry wins. A deleted entry releases its key.
 
 The picker opens even with no tasks discovered, so `C` can create the first
 `.liter.lua`. The layer source is `require("liter").source` (an

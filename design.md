@@ -470,8 +470,8 @@ tests cover all of it (`tests/run.sh`, 24 cases).
 23. **Pins replace `map()`, params join the layer, a buffer per run
     (2026-10-15):** reverses 5 and 15's "a buffer per task". Keys now work
     the way the config's `s` and no-tmux's `<CR>` pickers do: a free char
-    pins, ctrl-x unpins, the pins live on disk (fzf-pin's store, one file per
-    cwd since task ids are cwd-relative) rather than in `.liter.lua`. With no
+    pins, ctrl-x unpins. A pin belongs to the file that defines its task or
+    parameter so sibling sessions share it even when their display ids differ. With no
     "current task" to pin, the free char pins the highlighted entry -- fzf-pin's
     `pin(char, item)` grew the second argument for this. Params are entries in
     the same picker (activating one opens its value picker), so they pin the
